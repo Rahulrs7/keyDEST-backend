@@ -30,6 +30,14 @@ const validateEmailDomain = async (email) => {
     throw error;
   }
 };
+const isProduction = process.env.NODE_ENV === "production";
+
+const userCookieOptions = {
+  httpOnly: true,
+  secure: isProduction,
+  sameSite: isProduction ? "none" : "lax",
+  maxAge: 24 * 60 * 60 * 1000,
+};
 
 // CANDIDATE REGISTRATION
 const registerUser = async (req, res) => {
@@ -143,12 +151,7 @@ const loginUser = async (req, res) => {
     const token = generateToken(user._id);
 
     // Set authentication cookie
-    res.cookie("userToken", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 24 * 60 * 60 * 1000,
-    });
+    res.cookie("userToken", token, userCookieOptions);
 
     res.status(200).json({
       success: true,
@@ -214,12 +217,7 @@ const googleLogin = async (req, res) => {
     }
 
     const token = generateToken(user._id);
-    res.cookie("userToken", token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 24 * 60 * 60 * 1000,
-    });
+    res.cookie("userToken", token, userCookieOptions);
 
     return res.status(200).json({
       success: true,
@@ -235,10 +233,10 @@ const googleLogin = async (req, res) => {
 // CANDIDATE LOGOUT
 const logoutUser = (req, res) => {
   res.clearCookie("userToken", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-  });
+      httpOnly: userCookieOptions.httpOnly,
+      secure: userCookieOptions.secure,
+      sameSite: userCookieOptions.sameSite,
+    });
 
   res.status(200).json({
     success: true,
