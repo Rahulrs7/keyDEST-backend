@@ -38,7 +38,16 @@ getExamCategories,
 const protectAdmin = require("../middleware/adminAuth");
 const uploadParagraphPDF = require("../middleware/paragraphUpload");
 
+const couponController = require("../controllers/couponController");
+
 const router = express.Router();
+
+// COUPON MANAGEMENT
+router.get("/coupons", protectAdmin, couponController.listCoupons);
+router.post("/coupons", protectAdmin, couponController.createCoupon);
+router.put("/coupons/:id", protectAdmin, couponController.updateCoupon);
+router.patch("/coupons/:id/status", protectAdmin, couponController.updateCouponStatus);
+router.delete("/coupons/:id", protectAdmin, couponController.deleteCoupon);
 
 // ADMIN AUTHENTICATION
 router.post("/login", loginAdmin);

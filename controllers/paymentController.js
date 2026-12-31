@@ -4,6 +4,8 @@ const Razorpay = require("razorpay");
 const Payment = require("../models/Payment");
 const Subscription = require("../models/Subscription");
 const { getSubscriptionPlan } = require("../utils/subscriptionPlans");
+const { validateCouponForPlan } = require("./couponController");
+const Coupon = require("../models/Coupon");
 
 const createRazorpayInstance = () => {
   const keyId = process.env.RAZORPAY_KEY_ID;
@@ -26,7 +28,7 @@ const createRazorpayInstance = () => {
 // POST /api/user/payments/create-order
 const createPaymentOrder = async (req, res) => {
   try {
-    const { planId } = req.body || {};
+    const { planId, couponCode } = req.body || {};
 
     if (typeof planId !== "string") {
       return res.status(400).json({
@@ -44,15 +46,27 @@ const createPaymentOrder = async (req, res) => {
       });
     }
 
+    let coupon = null;
+    let discountAmount = 0;
+    let finalAmount = plan.amount;
+    if (couponCode) {
+      const couponResult = await validateCouponForPlan(couponCode, plan.id);
+      if (couponResult.error) return res.status(400).json({ success: false, message: couponResult.error });
+      coupon = couponResult.coupon;
+      discountAmount = couponResult.discount;
+      finalAmount = couponResult.finalAmount;
+    }
+
     const { keyId, client } = createRazorpayInstance();
 
     const order = await client.orders.create({
-      amount: plan.amount,
+      amount: finalAmount,
       currency: plan.currency,
       receipt: `ta_${Date.now()}_${String(req.user._id).slice(-8)}`.slice(0, 40),
       notes: {
         userId: String(req.user._id),
         planId: plan.id,
+        couponCode: coupon?.code || "",
       },
     });
 
@@ -60,7 +74,11 @@ const createPaymentOrder = async (req, res) => {
       user: req.user._id,
       planId: plan.id,
       planName: plan.name,
-      amount: plan.amount,
+      amount: finalAmount,
+      originalAmount: plan.amount,
+      discountAmount,
+      couponCode: coupon?.code,
+      coupon: coupon?._id,
       currency: plan.currency,
       status: "created",
       provider: "razorpay",
@@ -74,6 +92,9 @@ const createPaymentOrder = async (req, res) => {
         id: order.id,
         amount: order.amount,
         currency: order.currency,
+        originalAmount: plan.amount,
+        discountAmount,
+        couponCode: coupon?.code || null,
       },
       plan: {
         id: plan.id,
@@ -182,7 +203,7 @@ const verifyPayment = async (req, res) => {
 
     const plan = getSubscriptionPlan(paymentRecord.planId);
 
-    if (!plan || plan.amount !== paymentRecord.amount) {
+    if (!plan || (paymentRecord.originalAmount || paymentRecord.amount) !== plan.amount || paymentRecord.amount > plan.amount || paymentRecord.amount < 1) {
       return res.status(400).json({
         success: false,
         message: "The subscription plan associated with this payment is invalid.",
@@ -218,7 +239,7 @@ const verifyPayment = async (req, res) => {
         user: req.user._id,
         planId: plan.id,
         planName: plan.name,
-        amount: plan.amount,
+        amount: paymentRecord.amount,
         currency: plan.currency,
         startsAt,
         expiresAt,
@@ -233,6 +254,14 @@ const verifyPayment = async (req, res) => {
     paymentRecord.paidAt = new Date();
     paymentRecord.subscription = subscription._id;
     await paymentRecord.save();
+
+    if (paymentRecord.coupon) {
+      const usageFilter = { _id: paymentRecord.coupon, isActive: true };
+      const couponDoc = await Coupon.findById(paymentRecord.coupon).select("usageLimit usedCount");
+      if (couponDoc && (couponDoc.usageLimit === null || couponDoc.usedCount < couponDoc.usageLimit)) {
+        await Coupon.updateOne({ ...usageFilter, ...(couponDoc.usageLimit === null ? {} : { usedCount: { $lt: couponDoc.usageLimit } }) }, { $inc: { usedCount: 1 } });
+      }
+    }
 
     return res.status(200).json({
       success: true,

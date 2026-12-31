@@ -26,6 +26,10 @@ const paymentSchema = new mongoose.Schema(
       required: true,
       min: 1,
     },
+    originalAmount: { type: Number, min: 1 },
+    discountAmount: { type: Number, min: 0, default: 0 },
+    couponCode: { type: String, trim: true, uppercase: true },
+    coupon: { type: mongoose.Schema.Types.ObjectId, ref: "Coupon" },
 
     currency: {
       type: String,

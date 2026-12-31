@@ -42,6 +42,7 @@ const {
   verifyPayment,
 } = require("../controllers/paymentController");
 
+const { previewCoupon } = require("../controllers/couponController");
 const protectUser = require("../middleware/userAuth");
 const optionalUserAuth = require("../middleware/optionalUserAuth");
 
@@ -58,7 +59,8 @@ router.post("/reset-password/:token", resetPassword);
 router.get("/subscription/plans", getSubscriptionPlans);
 router.get("/subscription/me", protectUser, getMySubscription);
 
-// Payment lifecycle
+// Coupon validation and payment lifecycle
+router.post("/coupons/validate", protectUser, previewCoupon);
 router.post("/payments/create-order", protectUser, createPaymentOrder);
 router.post("/payments/verify", protectUser, verifyPayment);
 
