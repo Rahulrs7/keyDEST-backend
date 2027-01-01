@@ -22,6 +22,10 @@ const typingResultSchema = new mongoose.Schema(
             ref: "Paragraph",
             default: null,
         },
+        candidateCategory: { type: String, enum: ["UR", "OTHER"], default: "UR" },
+        errorPercentageUR: { type: Number, default: 0 },
+        errorPercentageOther: { type: Number, default: 0 },
+        passed: { type: Boolean, default: null },
 
         // Test information snapshot
         testType: {

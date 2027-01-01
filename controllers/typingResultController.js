@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const TypingResult = require("../models/TypingResult");
+const TypingTest = require("../models/TypingTest");
 
 const tokenize = (text) => text.match(/\S+|\s+/g) || [];
 const words = (text) => text.match(/\S+/g) || [];
@@ -216,6 +217,8 @@ const saveTypingResult = async (req, res) => {
       backspaceCount,
       testType,
       paragraph,
+      typingTestId,
+      candidateCategory = "UR",
     } = req.body;
 
     if (
@@ -257,12 +260,36 @@ const saveTypingResult = async (req, res) => {
       });
     }
 
-    const metrics = calculateMetrics(
-      originalText,
-      typedText,
-      d,
-      left
-    );
+    const metrics = calculateMetrics(originalText, typedText, d, left);
+    const typingTest = mongoose.Types.ObjectId.isValid(typingTestId)
+      ? await TypingTest.findById(typingTestId).select("settings").lean()
+      : null;
+    const evaluation = typingTest?.settings?.evaluation || {};
+    const fullPenalty = Math.max(0, Number(evaluation.fullErrorPenalty ?? 5));
+    const halfPenalty = Math.max(0, Number(evaluation.halfErrorPenalty ?? 2.5));
+    const weightedPenalty = metrics.fullErrors * fullPenalty + metrics.halfErrors * halfPenalty;
+    const attempted = Math.max(1, metrics.attemptedWords);
+    const errorPercentage = Number(((metrics.errorPenalty / attempted) * 100).toFixed(2));
+    const limit = candidateCategory === "UR"
+      ? Number(evaluation.maximumErrorPercentageUR ?? 5)
+      : Number(evaluation.maximumErrorPercentageOther ?? 10);
+    const minNetWpm = Number(evaluation.minimumNetWpm ?? 0);
+    const criteria = typingTest?.settings?.passingCriteria || {};
+    const checks = [];
+    if (criteria.requireMaximumErrorPercentage ?? true) checks.push(errorPercentage <= limit);
+    if (criteria.requireMinimumNetWpm) checks.push(metrics.netWPM >= minNetWpm);
+    if (criteria.requireMaximumErrors) checks.push(weightedPenalty <= Number(evaluation.maximumErrors ?? 0));
+    const passed = checks.length === 0 ? true : (criteria.requireAllConditions ?? true) ? checks.every(Boolean) : checks.some(Boolean);
+    metrics.errorPenalty = weightedPenalty;
+    metrics.errors = weightedPenalty;
+    metrics.errorCount = weightedPenalty;
+    metrics.netWPM = metrics.elapsedSeconds > 0
+      ? Math.max(0, Number(((metrics.typedChars / 5 - weightedPenalty) / (metrics.elapsedSeconds / 60)).toFixed(2)))
+      : 0;
+    metrics.errorPercentageUR = errorPercentage;
+    metrics.errorPercentageOther = errorPercentage;
+    metrics.candidateCategory = candidateCategory === "OTHER" ? "OTHER" : "UR";
+    metrics.passed = passed;
 
     const result = await TypingResult.create({
       user: req.user._id,
@@ -272,6 +299,11 @@ const saveTypingResult = async (req, res) => {
         : null,
 
       testType: testType || "competitive",
+      typingTest: mongoose.Types.ObjectId.isValid(typingTestId) ? typingTestId : null,
+      candidateCategory: candidateCategory === "OTHER" ? "OTHER" : "UR",
+      errorPercentageUR: metrics.errorPercentageUR,
+      errorPercentageOther: metrics.errorPercentageOther,
+      passed: metrics.passed,
 
       passageTitle: passageTitle.trim(),
       category: category || "",

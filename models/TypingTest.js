@@ -3,7 +3,8 @@ const mongoose = require("mongoose");
 const typingTestSettingsSchema = new mongoose.Schema(
   {
     evaluation: {
-      minimumAccuracy: { type: Number, min: 0, max: 100, default: 90 },
+      maximumErrorPercentageUR: { type: Number, min: 0, max: 100, default: 5 },
+      maximumErrorPercentageOther: { type: Number, min: 0, max: 100, default: 10 },
       minimumNetWpm: { type: Number, min: 0, default: 0 },
       fullErrorPenalty: { type: Number, min: 0, default: 5 },
       halfErrorPenalty: { type: Number, min: 0, default: 2.5 },
@@ -17,7 +18,7 @@ const typingTestSettingsSchema = new mongoose.Schema(
       allowCopyPaste: { type: Boolean, default: false },
     },
     passingCriteria: {
-      requireMinimumAccuracy: { type: Boolean, default: true },
+      requireMaximumErrorPercentage: { type: Boolean, default: true },
       requireMinimumNetWpm: { type: Boolean, default: false },
       requireMaximumErrors: { type: Boolean, default: false },
       requireAllConditions: { type: Boolean, default: true },
